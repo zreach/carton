@@ -1,0 +1,11 @@
+.git
+.gitignore
+node_modules/
+**/node_modules/
+client/dist/
+server/dist/
+.bin/
+*.log
+.DS_Store
+.env
+.env.*

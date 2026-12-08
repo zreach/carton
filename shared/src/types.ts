@@ -1,0 +1,238 @@
+// ============================================================
+// Shared game types (used by both server and client)
+// ============================================================
+
+export type Resource = 'wood' | 'brick' | 'sheep' | 'wheat' | 'ore';
+export const RESOURCES: Resource[] = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
+
+export type Terrain = 'forest' | 'hills' | 'pasture' | 'fields' | 'mountains' | 'desert';
+
+export const TERRAIN_RESOURCE: Record<Terrain, Resource | null> = {
+  forest: 'wood',
+  hills: 'brick',
+  pasture: 'sheep',
+  fields: 'wheat',
+  mountains: 'ore',
+  desert: null,
+};
+
+export type DevCardType = 'knight' | 'victoryPoint' | 'roadBuilding' | 'yearOfPlenty' | 'monopoly';
+
+export type ResourceMap = Record<Resource, number>;
+
+export type PortType = Resource | 'any';
+
+export interface HexTile {
+  id: number;
+  q: number;
+  r: number;
+  terrain: Terrain;
+  number: number | null;
+}
+
+export interface Port {
+  id: number;
+  edgeId: number;
+  vertices: [number, number];
+  type: PortType;
+  ratio: 2 | 3;
+}
+
+export interface Board {
+  hexes: HexTile[];
+  ports: Port[];
+}
+
+export type BuildingType = 'settlement' | 'city';
+
+export interface Building {
+  owner: string;
+  type: BuildingType;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  color: string;
+  isBot: boolean;
+  connected: boolean;
+  /** Full resources – only filled for the receiving player (others are zeroed). */
+  resources: ResourceMap;
+  resourceCount: number;
+  /** Playable dev cards in hand (only visible to the owner). */
+  devCards: DevCardType[];
+  /** Dev cards bought this turn – cannot be played until next turn. */
+  newDevCards: DevCardType[];
+  devCardCount: number;
+  playedKnights: number;
+  roadsLeft: number;
+  settlementsLeft: number;
+  citiesLeft: number;
+  longestRoadLength: number;
+  hasLongestRoad: boolean;
+  hasLargestArmy: boolean;
+  /** Public victory points (excludes hidden VP dev cards for opponents). */
+  publicVP: number;
+  /** Total VP – only accurate for yourself (or everyone once the game ended). */
+  totalVP: number;
+}
+
+export type Phase = 'lobby' | 'setup' | 'playing' | 'ended';
+
+export type Stage =
+  | 'setupSettlement'
+  | 'setupRoad'
+  | 'roll'
+  | 'discard'
+  | 'moveRobber'
+  | 'steal'
+  | 'main'
+  | 'roadBuilding';
+
+export interface TradeOffer {
+  id: number;
+  from: string;
+  give: ResourceMap;
+  want: ResourceMap;
+  /** playerId -> response */
+  responses: Record<string, 'pending' | 'accepted' | 'rejected'>;
+}
+
+export interface LogEntry {
+  id: number;
+  ts: number;
+  kind: 'system' | 'chat';
+  playerId?: string;
+  text: string;
+}
+
+export interface GameState {
+  roomId: string;
+  phase: Phase;
+  hostId: string;
+  players: Player[];
+  board: Board | null;
+  buildings: Record<number, Building>;
+  roads: Record<number, string>;
+  robberHex: number;
+  currentPlayer: number;
+  stage: Stage;
+  setupOrder: number[];
+  setupStep: number;
+  lastSetupVertex: number | null;
+  dice: [number, number] | null;
+  diceRollId: number;
+  /** Server-only: remaining dev deck (sanitized to [] when sent). */
+  devDeck: DevCardType[];
+  devDeckCount: number;
+  bank: ResourceMap;
+  discardPending: Record<string, number>;
+  stealCandidates: string[];
+  /** Stage to return to after a knight is resolved. */
+  returnStage: Stage | null;
+  roadBuildingLeft: number;
+  playedDevThisTurn: boolean;
+  tradeOffer: TradeOffer | null;
+  winner: string | null;
+  turn: number;
+  log: LogEntry[];
+  logSeq: number;
+  tradeSeq: number;
+  createdAt: number;
+}
+
+// ------------------------------------------------------------
+// Actions sent from client to server
+// ------------------------------------------------------------
+export type GameAction =
+  | { type: 'placeSettlement'; vertexId: number }
+  | { type: 'placeRoad'; edgeId: number }
+  | { type: 'buildCity'; vertexId: number }
+  | { type: 'rollDice' }
+  | { type: 'discard'; resources: ResourceMap }
+  | { type: 'moveRobber'; hexId: number }
+  | { type: 'steal'; victimId: string }
+  | { type: 'buyDevCard' }
+  | { type: 'playKnight' }
+  | { type: 'playRoadBuilding' }
+  | { type: 'playYearOfPlenty'; resources: [Resource, Resource] }
+  | { type: 'playMonopoly'; resource: Resource }
+  | { type: 'bankTrade'; give: Resource; get: Resource }
+  | { type: 'offerTrade'; give: ResourceMap; want: ResourceMap }
+  | { type: 'respondTrade'; accept: boolean }
+  | { type: 'cancelTrade' }
+  | { type: 'endTurn' };
+
+// ------------------------------------------------------------
+// Events emitted for animations
+// ------------------------------------------------------------
+export interface ProductionItem {
+  playerId: string;
+  hexId: number;
+  resource: Resource;
+  amount: number;
+}
+
+export type GameEvent =
+  | { type: 'gameStart' }
+  | { type: 'dice'; dice: [number, number]; total: number; production: ProductionItem[]; playerId: string }
+  | { type: 'build'; kind: 'road' | 'settlement' | 'city'; id: number; playerId: string }
+  | { type: 'robber'; from: number; to: number; playerId: string }
+  | { type: 'steal'; thief: string; victim: string; resource?: Resource }
+  | { type: 'devCard'; playerId: string; card: DevCardType | 'bought' }
+  | { type: 'trade'; from: string; to: string | 'bank' }
+  | { type: 'setupResources'; production: ProductionItem[] }
+  | { type: 'victory'; playerId: string };
+
+// ------------------------------------------------------------
+// Costs & constants
+// ------------------------------------------------------------
+export const COSTS: Record<'road' | 'settlement' | 'city' | 'devCard', Partial<ResourceMap>> = {
+  road: { wood: 1, brick: 1 },
+  settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 },
+  city: { wheat: 2, ore: 3 },
+  devCard: { sheep: 1, wheat: 1, ore: 1 },
+};
+
+export const PLAYER_COLORS = ['#e2453c', '#3b82f6', '#f59e0b', '#f1f5f9'];
+export const PLAYER_COLOR_NAMES = ['红', '蓝', '橙', '白'];
+export const VP_TO_WIN = 10;
+export const MAX_PLAYERS = 4;
+export const MIN_PLAYERS = 2;
+
+export const RESOURCE_LABEL: Record<Resource, string> = {
+  wood: '木材',
+  brick: '砖块',
+  sheep: '羊毛',
+  wheat: '小麦',
+  ore: '矿石',
+};
+
+export const RESOURCE_EMOJI: Record<Resource, string> = {
+  wood: '🌲',
+  brick: '🧱',
+  sheep: '🐑',
+  wheat: '🌾',
+  ore: '⛰️',
+};
+
+export const DEV_CARD_LABEL: Record<DevCardType, string> = {
+  knight: '骑士',
+  victoryPoint: '胜利点',
+  roadBuilding: '道路建设',
+  yearOfPlenty: '丰收之年',
+  monopoly: '垄断',
+};
+
+export const DEV_CARD_DESC: Record<DevCardType, string> = {
+  knight: '移动强盗并偷取相邻玩家 1 张资源，计入最大军队',
+  victoryPoint: '隐藏的 1 点胜利点',
+  roadBuilding: '免费建造 2 条道路',
+  yearOfPlenty: '从银行任选 2 张资源',
+  monopoly: '指定一种资源，所有对手交出该资源',
+};
+
+export const emptyResources = (): ResourceMap => ({ wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 });
+
+export const countResources = (r: ResourceMap): number =>
+  r.wood + r.brick + r.sheep + r.wheat + r.ore;

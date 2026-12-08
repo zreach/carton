@@ -1,0 +1,28 @@
+{
+  "name": "carton-cloude",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D Catan online multiplayer web game (monorepo: client / server / shared)",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client && npm run build -w server",
+    "start": "npm run start -w server",
+    "tunnel": "node scripts/tunnel.mjs",
+    "start:public": "concurrently -k -n server,tunnel -c blue,magenta \"npm run start\" \"npm run tunnel\"",
+    "stop": "node scripts/stop.mjs",
+    "restart": "node scripts/stop.mjs && npm run build && npm run start",
+    "restart:public": "node scripts/stop.mjs && npm run build && npm run start:public",
+    "deploy:gcp": "gcloud run deploy catan-3d --source=. --project=gen-lang-client-0156615621 --region=us-west1 --allow-unauthenticated --min=0 --max=1 --cpu=1 --memory=512Mi --timeout=3600 --session-affinity --port=3001 --quiet",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w client",
+    "test:engine": "npm run test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "~5.8.3"
+  }
+}
