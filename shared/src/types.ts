@@ -194,8 +194,67 @@ export const COSTS: Record<'road' | 'settlement' | 'city' | 'devCard', Partial<R
   devCard: { sheep: 1, wheat: 1, ore: 1 },
 };
 
-export const PLAYER_COLORS = ['#e2453c', '#3b82f6', '#f59e0b', '#f1f5f9'];
-export const PLAYER_COLOR_NAMES = ['红', '蓝', '橙', '白'];
+export type CharacterId = 'bocchi' | 'nijika' | 'ryo' | 'kita';
+
+export interface CharacterProfile {
+  id: CharacterId;
+  name: string;
+  shortName: string;
+  instrument: string;
+  color: string;
+  hairColor: string;
+  outfitColor: string;
+}
+
+export const KESSOKU_CHARACTERS: CharacterProfile[] = [
+  {
+    id: 'bocchi',
+    name: '后藤一里',
+    shortName: '波奇',
+    instrument: '🎸 主音吉他',
+    color: '#ec4899',
+    hairColor: '#f48fb1',
+    outfitColor: '#db2777',
+  },
+  {
+    id: 'nijika',
+    name: '伊地知虹夏',
+    shortName: '虹夏',
+    instrument: '🥁 鼓手',
+    color: '#f59e0b',
+    hairColor: '#fcd34d',
+    outfitColor: '#d97706',
+  },
+  {
+    id: 'ryo',
+    name: '山田凉',
+    shortName: '凉',
+    instrument: '🎸 贝斯',
+    color: '#3b82f6',
+    hairColor: '#3b82f6',
+    outfitColor: '#1e3a8a',
+  },
+  {
+    id: 'kita',
+    name: '喜多郁代',
+    shortName: '喜多',
+    instrument: '🎤 主唱吉他',
+    color: '#ef4444',
+    hairColor: '#ef4444',
+    outfitColor: '#b91c1c',
+  },
+];
+
+export const PLAYER_COLORS = KESSOKU_CHARACTERS.map((c) => c.color);
+export const PLAYER_COLOR_NAMES = ['粉·波奇', '黄·虹夏', '蓝·凉', '红·喜多'];
+
+export function getCharacterByColor(color: string, fallbackIndex = 0): CharacterProfile {
+  return (
+    KESSOKU_CHARACTERS.find((c) => c.color.toLowerCase() === color.toLowerCase()) ??
+    KESSOKU_CHARACTERS[fallbackIndex % KESSOKU_CHARACTERS.length]
+  );
+}
+
 export const VP_TO_WIN = 10;
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS = 2;

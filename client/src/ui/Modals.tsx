@@ -14,6 +14,7 @@ import {
   type ResourceMap,
 } from '@catan/shared';
 import { useStore } from '../store';
+import { ChibiAvatar } from './ChibiAvatar';
 
 export function GameModals() {
   const state = useStore((s) => s.state);
@@ -205,7 +206,7 @@ function StealDialog({
               className="flex w-full items-center justify-between rounded-2xl border border-white/15 bg-white/8 px-4 py-3 text-left transition hover:border-purple-400 hover:bg-purple-500/20"
             >
               <div className="flex items-center gap-2.5">
-                <span className="h-4 w-4 rounded-full border border-white/80" style={{ backgroundColor: p.color }} />
+                <ChibiAvatar color={p.color} size={34} />
                 <span className="font-bold text-white">{p.name}</span>
               </div>
               <span className="text-xs text-amber-200">🃏 手牌 {p.resourceCount} 张</span>
@@ -660,7 +661,7 @@ function VictoryOverlay({ onLeave }: { onLeave: () => void }) {
               >
                 <div className="flex items-center gap-3">
                   <span className="text-base font-black text-amber-300">#{idx + 1}</span>
-                  <span className="h-4 w-4 rounded-full border border-white/80" style={{ backgroundColor: p.color }} />
+                  <ChibiAvatar color={p.color} size={40} active={idx === 0} />
                   <div>
                     <div className="text-sm font-bold text-white">{p.name}</div>
                     <div className="text-[11px] text-slate-300">

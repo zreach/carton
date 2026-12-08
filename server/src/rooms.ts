@@ -4,11 +4,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'socket.io';
 import {
+  KESSOKU_CHARACTERS,
+  PLAYER_COLORS,
   addLog,
   addPlayer,
   applyAction,
   createGame,
   currentP,
+  getCharacterByColor,
   getPlayer,
   pendingActors,
   sanitizeEvent,
@@ -76,8 +79,15 @@ export class RoomManager {
   }
 
   addBot(room: Room): string | null {
-    const used = new Set(room.state.players.map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? `机器人${room.state.players.length + 1}`;
+    const usedColors = new Set(room.state.players.map((p) => p.color));
+    const nextColor = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
+    const ch = getCharacterByColor(nextColor);
+    const usedNames = new Set(room.state.players.map((p) => p.name));
+    const preferred = `${ch.name}·AI`;
+    const name = !usedNames.has(preferred)
+      ? preferred
+      : KESSOKU_CHARACTERS.map((c) => `${c.name}·AI`).find((n) => !usedNames.has(n)) ??
+        `结束乐队·AI${room.state.players.length + 1}`;
     return addPlayer(room.state, { id: 'bot-' + randomBytes(4).toString('hex'), name, isBot: true });
   }
 

@@ -9,7 +9,16 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server, type Socket } from 'socket.io';
-import { addLog, addPlayer, getPlayer, removePlayer, startGame, type GameAction } from '@catan/shared';
+import {
+  PLAYER_COLORS,
+  addLog,
+  addPlayer,
+  getCharacterByColor,
+  getPlayer,
+  removePlayer,
+  startGame,
+  type GameAction,
+} from '@catan/shared';
 import { RoomManager, type Room } from './rooms.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -139,6 +148,29 @@ io.on('connection', (socket) => {
     removePlayer(c.room.state, target.id);
     for (const sid of c.room.sockets.get(target.id) ?? []) io.to(sid).emit('kicked');
     c.room.sockets.delete(target.id);
+    rooms.broadcast(c.room);
+    reply({ ok: true });
+  });
+
+  socket.on('room:pickColor', (payload: { color?: string }, ack) => {
+    const reply = safeAck(ack);
+    const c = ctx(socket);
+    if (!c) return reply({ ok: false, error: '未加入房间' });
+    if (c.room.state.phase !== 'lobby') return reply({ ok: false, error: '游戏已开始，无法更换角色' });
+    const targetColor = String(payload?.color ?? '');
+    if (!PLAYER_COLORS.includes(targetColor)) return reply({ ok: false, error: '无效角色' });
+    const me = getPlayer(c.room.state, c.playerId)!;
+    if (me.color === targetColor) return reply({ ok: true });
+    const holder = c.room.state.players.find((p) => p.color === targetColor);
+    if (holder && !holder.isBot) return reply({ ok: false, error: '该乐队成员已被其他玩家选择' });
+    if (holder && holder.isBot) {
+      const oldColor = me.color;
+      holder.color = oldColor;
+      if (holder.name.endsWith('·AI')) {
+        holder.name = `${getCharacterByColor(oldColor).name}·AI`;
+      }
+    }
+    me.color = targetColor;
     rooms.broadcast(c.room);
     reply({ ok: true });
   });

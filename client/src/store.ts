@@ -56,6 +56,7 @@ interface Store {
   leaveRoom: () => Promise<void>;
   addBot: () => Promise<void>;
   kick: (pid: string) => Promise<void>;
+  pickColor: (color: string) => Promise<void>;
   startGame: () => Promise<void>;
   act: (a: GameAction) => Promise<AckRes>;
   sendChat: (t: string) => void;
@@ -119,6 +120,11 @@ export const useStore = create<Store>((set, get) => ({
   kick: async (pid) => {
     const res = await emitAck('room:kick', { playerId: pid });
     if (!res.ok) get().toast(res.error || '移除失败', 'error');
+  },
+
+  pickColor: async (color) => {
+    const res = await emitAck('room:pickColor', { color });
+    if (!res.ok) get().toast(res.error || '切换角色失败', 'error');
   },
 
   startGame: async () => {

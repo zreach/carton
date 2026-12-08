@@ -101,3 +101,12 @@ body,
   color: transparent;
   animation: shimmer 6s linear infinite;
 }
+
+@keyframes avatar-bob {
+  0%, 100% { transform: scale(1.28) translateY(-3px); }
+  50% { transform: scale(1.33) translateY(-7px); }
+}
+.avatar-active {
+  animation: avatar-bob 1.5s ease-in-out infinite;
+  z-index: 10;
+}

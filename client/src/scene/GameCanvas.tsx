@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { generateBoard } from '@catan/shared';
 import { useStore } from '../store';
 import { Island } from './Board';
+import { ChibiWorld } from './ChibiWorkers';
 import { Atmosphere, Clouds, Fireflies, Ocean } from './Environment';
 import { BoardInteractions } from './Interactions';
 import { BoardPieces } from './Pieces';
@@ -48,13 +49,19 @@ export function GameCanvas() {
 
           <Island board={board} />
 
-          {!inLobby && state && (
+          {!inLobby && state && state.board && (
             <>
               <BoardPieces
                 buildings={state.buildings}
                 roads={state.roads}
                 playerColors={playerColors}
                 night={night}
+              />
+              <ChibiWorld
+                board={state.board}
+                buildings={state.buildings}
+                players={state.players}
+                robberHex={state.robberHex}
               />
               <RobberPawn robberHex={state.robberHex} />
               <BoardInteractions />

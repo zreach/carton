@@ -1,7 +1,8 @@
 // Multiplayer Lobby: Home (nickname, create room, join by 6-char code / invite link) & Waiting Room (AI bots, invite link, chat)
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_PLAYERS, MIN_PLAYERS } from '@catan/shared';
+import { KESSOKU_CHARACTERS, MAX_PLAYERS, MIN_PLAYERS, getCharacterByColor } from '@catan/shared';
 import { useStore } from '../store';
+import { ChibiAvatar } from './ChibiAvatar';
 
 function extractInviteCode(): string {
   const params = new URLSearchParams(location.search);
@@ -24,6 +25,7 @@ export function LobbyView() {
   const leaveRoom = useStore((s) => s.leaveRoom);
   const addBot = useStore((s) => s.addBot);
   const kick = useStore((s) => s.kick);
+  const pickColor = useStore((s) => s.pickColor);
   const startGame = useStore((s) => s.startGame);
   const sendChat = useStore((s) => s.sendChat);
   const night = useStore((s) => s.night);
@@ -116,8 +118,37 @@ export function LobbyView() {
               </div>
             </div>
 
+            {/* Kessoku Band Character Selector */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-slate-300">🎸 选择你的结束乐队形象：</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {KESSOKU_CHARACTERS.map((ch) => {
+                  const holder = state.players.find((p) => p.color === ch.color);
+                  const mine = holder?.id === playerId;
+                  const takenByHuman = !!holder && !holder.isBot && !mine;
+                  return (
+                    <button
+                      key={ch.id}
+                      disabled={takenByHuman}
+                      onClick={() => pickColor(ch.color)}
+                      className={`flex items-center gap-1.5 rounded-xl border px-2 py-1 text-xs transition ${
+                        mine
+                          ? 'border-amber-300 bg-amber-400/20 text-white shadow'
+                          : takenByHuman
+                            ? 'border-white/10 bg-white/5 opacity-40 cursor-not-allowed'
+                            : 'border-white/10 bg-white/8 hover:border-white/30 hover:bg-white/15 cursor-pointer'
+                      }`}
+                    >
+                      <ChibiAvatar color={ch.color} size={26} />
+                      <span className="font-bold">{ch.shortName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Seats */}
-            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {Array.from({ length: MAX_PLAYERS }, (_, idx) => {
                 const p = state.players[idx];
                 if (!p) {
@@ -135,16 +166,14 @@ export function LobbyView() {
                     </div>
                   );
                 }
+                const ch = getCharacterByColor(p.color, idx);
                 return (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between rounded-2xl border border-white/15 bg-slate-900/55 px-4 py-3.5"
+                    className="flex items-center justify-between rounded-2xl border border-white/15 bg-slate-900/55 px-4 py-3"
                   >
                     <div className="flex items-center gap-3">
-                      <span
-                        className="h-5 w-5 rounded-full border-2 border-white/80 shadow"
-                        style={{ backgroundColor: p.color }}
-                      />
+                      <ChibiAvatar color={p.color} fallbackIndex={idx} size={44} />
                       <div>
                         <div className="flex items-center gap-1.5 text-sm font-bold text-white">
                           <span>{p.name}</span>
@@ -158,8 +187,11 @@ export function LobbyView() {
                             <span className="rounded bg-purple-500/25 px-1.5 py-0.5 text-[10px] text-purple-200">🤖 AI</span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-400">
-                          {p.isBot ? '自动落子 · 掷骰 · 建造' : p.connected ? '在线准备中' : '离线'}
+                        <div className="text-xs text-slate-300">
+                          <span style={{ color: ch.hairColor }} className="font-semibold">
+                            {ch.name}（{ch.instrument}）
+                          </span>{' '}
+                          · {p.isBot ? 'AI 自动对战' : p.connected ? '在线准备中' : '离线'}
                         </div>
                       </div>
                     </div>

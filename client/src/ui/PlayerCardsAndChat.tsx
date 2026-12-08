@@ -1,7 +1,8 @@
 // Top Player HUD Cards (target for flying resource tokens), Top-Right Toolbar, and Collapsible Chat / Log Sidebar
 import { useEffect, useRef, useState } from 'react';
-import { VP_TO_WIN, currentP } from '@catan/shared';
+import { VP_TO_WIN, currentP, getCharacterByColor } from '@catan/shared';
 import { useStore } from '../store';
+import { ChibiAvatar } from './ChibiAvatar';
 
 export function PlayerCardsAndChat() {
   const state = useStore((s) => s.state);
@@ -45,66 +46,73 @@ export function PlayerCardsAndChat() {
       {/* Top Bar: Left = Player Roster Cards, Right = Controls */}
       <div className="pointer-events-none fixed top-3 right-3 left-3 z-20 flex flex-wrap items-start justify-between gap-2">
         {/* Player cards */}
-        <div className="pointer-events-auto flex flex-wrap items-stretch gap-2">
-          {state.players.map((p) => {
-            const isTurn = activePlayer?.id === p.id && state.phase !== 'ended';
+        <div className="pointer-events-auto flex flex-wrap items-center gap-3 pt-1 pl-1">
+          {state.players.map((p, idx) => {
+            const isActing =
+              state.phase !== 'ended' &&
+              (state.stage === 'discard' ? !!state.discardPending[p.id] : activePlayer?.id === p.id);
             const isMe = p.id === playerId;
             const bumped = bumpPlayer[p.id] && Date.now() - bumpPlayer[p.id] < 600;
             const vp = isMe || state.phase === 'ended' ? p.totalVP : p.publicVP;
+            const ch = getCharacterByColor(p.color, idx);
 
             return (
               <div
                 key={p.id}
                 data-player-hud={p.id}
-                className={`glass relative flex min-w-[165px] flex-col justify-between rounded-2xl px-3.5 py-2.5 transition-all ${
-                  isTurn ? 'ring-2 ring-amber-400 shadow-lg shadow-amber-500/25' : ''
+                className={`glass relative flex min-w-[176px] items-center gap-2.5 rounded-2xl px-2.5 py-2 transition-all duration-300 ${
+                  isActing ? 'scale-[1.04] ring-2 ring-amber-400 shadow-xl shadow-amber-500/25' : ''
                 } ${bumped ? 'bump' : ''}`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/80"
-                      style={{ backgroundColor: p.color }}
-                    />
-                    <span className="max-w-[92px] truncate text-xs font-bold text-white">{p.name}</span>
-                    {isMe && <span className="rounded bg-sky-500/30 px-1 text-[10px] font-bold text-sky-200">我</span>}
-                    {p.isBot && <span className="text-[10px] text-purple-300">🤖</span>}
-                    {!p.connected && !p.isBot && (
-                      <span className="rounded bg-rose-500/30 px-1 text-[10px] text-rose-200">离线</span>
-                    )}
-                  </div>
-                  <div
-                    className="flex items-center gap-0.5 rounded-lg bg-amber-400/20 px-1.5 py-0.5 text-xs font-extrabold text-amber-300"
-                    title={`胜利点（目标 ${VP_TO_WIN} 分）`}
-                  >
-                    <span>🏆</span>
-                    <span>{vp}</span>
-                  </div>
-                </div>
+                <ChibiAvatar color={p.color} fallbackIndex={idx} active={isActing} size={42} />
 
-                <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-300">
-                  <div className="flex items-center gap-2">
-                    <span title="手牌资源总数">🃏 {p.resourceCount}</span>
-                    <span title="持有发展卡数">📜 {p.devCardCount}</span>
-                    <span title="已出动骑士数">⚔️ {p.playedKnights}</span>
-                    <span title="连续道路长度">🛣️ {p.longestRoadLength}</span>
+                <div className="flex flex-1 flex-col justify-between">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="max-w-[88px] truncate text-xs font-bold text-white">{p.name}</span>
+                      {isMe && <span className="rounded bg-sky-500/30 px-1 text-[10px] font-bold text-sky-200">我</span>}
+                      {p.isBot && <span className="text-[10px] text-purple-300">🤖</span>}
+                      {!p.connected && !p.isBot && (
+                        <span className="rounded bg-rose-500/30 px-1 text-[10px] text-rose-200">离线</span>
+                      )}
+                    </div>
+                    <div
+                      className="flex items-center gap-0.5 rounded-lg bg-amber-400/20 px-1.5 py-0.5 text-xs font-extrabold text-amber-300"
+                      title={`胜利点（目标 ${VP_TO_WIN} 分）`}
+                    >
+                      <span>🏆</span>
+                      <span>{vp}</span>
+                    </div>
                   </div>
-                </div>
 
-                {(p.hasLongestRoad || p.hasLargestArmy) && (
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {p.hasLongestRoad && (
-                      <span className="rounded bg-amber-400/25 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
-                        🛣️ 最长道路 +2
-                      </span>
-                    )}
-                    {p.hasLargestArmy && (
-                      <span className="rounded bg-rose-400/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                        ⚔️ 最大军队 +2
-                      </span>
-                    )}
+                  <div className="mt-0.5 text-[10px] font-medium" style={{ color: ch.hairColor }}>
+                    {ch.instrument} · {ch.shortName}
                   </div>
-                )}
+
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-slate-300">
+                    <div className="flex items-center gap-2">
+                      <span title="手牌资源总数">🃏 {p.resourceCount}</span>
+                      <span title="持有发展卡数">📜 {p.devCardCount}</span>
+                      <span title="已出动骑士数">⚔️ {p.playedKnights}</span>
+                      <span title="连续道路长度">🛣️ {p.longestRoadLength}</span>
+                    </div>
+                  </div>
+
+                  {(p.hasLongestRoad || p.hasLargestArmy) && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {p.hasLongestRoad && (
+                        <span className="rounded bg-amber-400/25 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                          🛣️ 最长道路 +2
+                        </span>
+                      )}
+                      {p.hasLargestArmy && (
+                        <span className="rounded bg-rose-400/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                          ⚔️ 最大军队 +2
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}
