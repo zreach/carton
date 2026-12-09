@@ -25,6 +25,7 @@ import {
   type ProductionItem,
   type Resource,
   type ResourceMap,
+  type AIEngineMode,
   type RoomConfig,
   type Stage,
 } from './types.js';
@@ -89,10 +90,19 @@ function clampNum(v: unknown, min: number, max: number, fallback: number, int = 
 export function updateRoomConfig(s: GameState, patch: Partial<RoomConfig>) {
   if (!patch || typeof patch !== 'object') return;
   const cur = s.config;
+  const validEngines: AIEngineMode[] = ['hybrid', 'rl', 'heuristic'];
+  const aiEngine: AIEngineMode =
+    typeof patch.aiEngine === 'string' && validEngines.includes(patch.aiEngine as AIEngineMode)
+      ? (patch.aiEngine as AIEngineMode)
+      : cur.aiEngine;
+
   s.config = {
     vpToWin: clampNum(patch.vpToWin, 6, 15, cur.vpToWin, true),
     discardLimit: clampNum(patch.discardLimit, 5, 12, cur.discardLimit, true),
     friendlyRobber: typeof patch.friendlyRobber === 'boolean' ? patch.friendlyRobber : cur.friendlyRobber,
+
+    aiEngine,
+    rlWeight: clampNum(patch.rlWeight, 0, 1, cur.rlWeight),
 
     enablePersonaStrategy:
       typeof patch.enablePersonaStrategy === 'boolean' ? patch.enablePersonaStrategy : cur.enablePersonaStrategy,

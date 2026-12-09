@@ -106,11 +106,17 @@ export interface LogEntry {
   text: string;
 }
 
+export type AIEngineMode = 'hybrid' | 'rl' | 'heuristic';
+
 export interface RoomConfig {
   // Match rules
   vpToWin: number; // 6..15, default 10
   discardLimit: number; // 5..12, default 7
   friendlyRobber: boolean; // protect players with <=2 public VP from robber
+
+  // AI engine mode & RL fusion weight
+  aiEngine: AIEngineMode; // 'hybrid' (RL + Catanatron search) | 'rl' (pure neural network) | 'heuristic'
+  rlWeight: number; // 0..1 blend ratio of RL value network in 'hybrid' mode
 
   // AI strategy switches & search hyperparameters
   enablePersonaStrategy: boolean; // toggle Kessoku Band 4 distinct AI playstyles
@@ -136,6 +142,9 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   vpToWin: 10,
   discardLimit: 7,
   friendlyRobber: false,
+
+  aiEngine: 'hybrid',
+  rlWeight: 0.25,
 
   enablePersonaStrategy: true,
   enablePersonaChat: true,

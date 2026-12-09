@@ -31,8 +31,10 @@ console.log('✅ topology: 19 hexes / 54 vertices / 72 edges / 9 ports, 6&8 neve
 
 let wins = 0;
 const GAMES = 30;
+const MODES = ['hybrid', 'rl', 'heuristic'] as const;
 for (let g = 0; g < GAMES; g++) {
   const s = createGame('TEST' + g);
+  s.config.aiEngine = MODES[g % 3];
   const n = 2 + (g % 3);
   for (let i = 0; i < n; i++) addPlayer(s, { id: 'b' + i, name: 'Bot' + i, isBot: true });
   assert(startGame(s) === null, 'start game');

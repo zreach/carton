@@ -1,7 +1,7 @@
 // Pre-game room configuration console: match rules + AI strategy toggles + all search / value-function hyperparameters.
 // Only the host can edit (and only in the lobby); other players see a live read-only mirror.
 import { useState } from 'react';
-import { DEFAULT_ROOM_CONFIG, type RoomConfig } from '@catan/shared';
+import { DEFAULT_ROOM_CONFIG, type AIEngineMode, type RoomConfig } from '@catan/shared';
 import { useStore } from '../store';
 
 type NumKey = {
@@ -53,19 +53,70 @@ const WEIGHT_SLIDERS: SliderDef[] = [
   { key: 'weightHoardPenalty', label: '囤牌惩罚权重', hint: '手牌超过上限时的爆牌风险惩罚', min: 0.2, max: 3, step: 0.1, fmt: (v) => v.toFixed(1) },
 ];
 
+const ENGINE_MODES: { id: AIEngineMode; label: string; emoji: string; desc: string }[] = [
+  {
+    id: 'hybrid',
+    label: 'RL+搜索混合',
+    emoji: '🧬',
+    desc: 'AlphaZero 式融合：自博弈 TD(λ) 残差神经网络 V(s) + Catanatron 多步前瞻搜索',
+  },
+  {
+    id: 'rl',
+    label: '纯强化学习',
+    emoji: '🤖',
+    desc: '完全由自博弈训练的 ResMLP(48→96→48→1) 强化学习价值网络评估盘面选点与走子',
+  },
+  {
+    id: 'heuristic',
+    label: '纯启发式',
+    emoji: '📐',
+    desc: '经典 Catanatron 多维手工特征价值函数 + 前瞻束搜索',
+  },
+];
+
+const RL_WEIGHT_SLIDER: SliderDef = {
+  key: 'rlWeight',
+  label: 'RL 神经网络融合权重',
+  hint: '混合模式下强化学习价值网络 V_θ(s) 所占决策比重（0% = 纯启发式，100% = 纯 RL）',
+  min: 0,
+  max: 1,
+  step: 0.05,
+  fmt: (v) => `${Math.round(v * 100)}%`,
+};
+
 const PRESETS: { name: string; emoji: string; desc: string; patch: Partial<RoomConfig> }[] = [
   {
     name: '休闲',
     emoji: '🌸',
-    desc: '浅搜索、高随机，AI 更好打',
-    patch: { aiSearchDepth: 1, aiBeamWidth: 4, aiRandomness: 1.1, aiTradeWillingness: 0.8, aiThinkDelayMs: 1100 },
+    desc: '纯强化学习直觉走子，适合轻松娱乐',
+    patch: {
+      aiEngine: 'rl',
+      aiSearchDepth: 1,
+      aiBeamWidth: 6,
+      aiRandomness: 0.4,
+      aiTradeWillingness: 0.8,
+      aiThinkDelayMs: 1100,
+    },
   },
-  { name: '标准', emoji: '🎸', desc: '默认平衡配置', patch: { ...DEFAULT_ROOM_CONFIG, vpToWin: 10, discardLimit: 7 } },
+  {
+    name: '标准',
+    emoji: '🎸',
+    desc: '25% RL 价值网络 + 2步启发式搜索均衡融合',
+    patch: { ...DEFAULT_ROOM_CONFIG, vpToWin: 10, discardLimit: 7 },
+  },
   {
     name: '硬核',
     emoji: '🔥',
-    desc: '深搜索、低随机、更强攻击性',
-    patch: { aiSearchDepth: 3, aiBeamWidth: 12, aiRandomness: 0.05, aiTradeWillingness: 0.45, weightAggression: 1.7, aiThinkDelayMs: 600 },
+    desc: '实验胜率最高：3步深搜索 Catanatron 启发式 + 高压迫',
+    patch: {
+      aiEngine: 'heuristic',
+      aiSearchDepth: 3,
+      aiBeamWidth: 12,
+      aiRandomness: 0.05,
+      aiTradeWillingness: 0.45,
+      weightAggression: 1.7,
+      aiThinkDelayMs: 600,
+    },
   },
 ];
 
@@ -200,6 +251,41 @@ export function HostConfigPanel({ isHost }: { isHost: boolean }) {
               disabled={locked}
               onChange={(v) => flip('friendlyRobber', v)}
             />
+          </div>
+
+          {/* AI Engine Mode (RL / Hybrid / Heuristic) */}
+          <div className="space-y-2 rounded-2xl border border-sky-400/25 bg-slate-950/50 p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold tracking-wide text-sky-300 uppercase">AI 决策内核</span>
+              <span className="rounded bg-sky-500/20 px-1.5 py-0.5 font-mono text-[9px] text-sky-200">
+                ResMLP 48→96→48→1
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {ENGINE_MODES.map((m) => {
+                const active = (config.aiEngine ?? 'hybrid') === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={locked}
+                    title={m.desc}
+                    onClick={() => updateConfig({ aiEngine: m.id })}
+                    className={`flex flex-col items-center rounded-xl border px-1.5 py-1.5 text-[11px] transition ${
+                      active
+                        ? 'border-sky-300 bg-sky-500/30 text-white shadow'
+                        : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                    } ${locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                  >
+                    <span className="text-sm">{m.emoji}</span>
+                    <span className="mt-0.5 font-bold whitespace-nowrap">{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {(config.aiEngine ?? 'hybrid') === 'hybrid' && (
+              <Slider def={RL_WEIGHT_SLIDER} value={config.rlWeight ?? 0.5} disabled={locked} onCommit={commit} />
+            )}
           </div>
 
           {/* AI switches */}

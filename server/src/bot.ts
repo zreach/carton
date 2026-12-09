@@ -34,6 +34,7 @@ import {
   type ResourceMap,
   type RoomConfig,
 } from '@catan/shared';
+import { evaluateStateRL, rlSelectAction } from './rl/agent.js';
 
 export type RNG = () => number;
 
@@ -369,6 +370,33 @@ export function evaluateState(s: GameState, pid: string): number {
   return val;
 }
 
+/**
+ * Unified board evaluator respecting `config.aiEngine` ('hybrid' | 'rl' | 'heuristic') and `config.rlWeight`:
+ * - 'heuristic': 100% Catanatron feature value function (+ Kessoku persona weights if enabled)
+ * - 'rl': Trained ResMLP(48->96->48+skip->1) TD(λ) Value Network (scaled to match search score units)
+ * - 'hybrid': AlphaZero-style linear blend of (1 - rlWeight) * Heuristic + rlWeight * RL_Value
+ */
+export function evaluateBoard(s: GameState, pid: string): number {
+  const cfg = s.config ?? DEFAULT_ROOM_CONFIG;
+  const engine = cfg.aiEngine ?? 'hybrid';
+  if (engine === 'heuristic') {
+    return evaluateState(s, pid);
+  }
+  const rlVal = evaluateStateRL(s, pid);
+  if (Math.abs(rlVal) >= 0.999) {
+    return rlVal > 0 ? 100_000 : -100_000;
+  }
+  // Map RL V(s) in (-1, 1) onto ~(-320, +1400) scale matching heuristic VP*115 + features
+  const rlScaled = (rlVal + 0.55) * 850;
+  if (engine === 'rl') {
+    if (!cfg.enablePersonaStrategy) return rlScaled;
+    // Light 12% persona tie-breaker when persona strategy toggle is ON
+    return rlScaled * 0.88 + evaluateState(s, pid) * 0.12;
+  }
+  const alpha = Math.max(0, Math.min(1, cfg.rlWeight ?? 0.5));
+  return (1 - alpha) * evaluateState(s, pid) + alpha * rlScaled;
+}
+
 // ============================================================
 // NON-CHEATING SEARCH SANDBOX & CANDIDATE ACTION GENERATOR
 // ============================================================
@@ -599,7 +627,7 @@ function searchBestMainAction(s: GameState, pid: string, rng: RNG): GameAction {
   let beam: BeamNode[] = [];
   for (const act of rootCands) {
     if (act.type === 'endTurn') {
-      const sc = evaluateState(base, pid) + (rng() - 0.5) * cfg.aiRandomness * 6;
+      const sc = evaluateBoard(base, pid) + (rng() - 0.5) * cfg.aiRandomness * 6;
       beam.push({ state: base, firstAction: act, score: sc, ended: true });
       continue;
     }
@@ -607,7 +635,7 @@ function searchBestMainAction(s: GameState, pid: string, rng: RNG): GameAction {
     const res = applyAction(sim, pid, act, rng);
     if (!res.ok) continue;
     autoResolveSubStages(sim, pid, rng);
-    const sc = evaluateState(sim, pid) + (rng() - 0.5) * cfg.aiRandomness * 8;
+    const sc = evaluateBoard(sim, pid) + (rng() - 0.5) * cfg.aiRandomness * 8;
     beam.push({
       state: sim,
       firstAction: act,
@@ -629,14 +657,14 @@ function searchBestMainAction(s: GameState, pid: string, rng: RNG): GameAction {
       const cands = generateMainCandidates(node.state, pid, rng);
       for (const act of cands) {
         if (act.type === 'endTurn') {
-          nextBeam.push({ ...node, score: evaluateState(node.state, pid), ended: true });
+          nextBeam.push({ ...node, score: evaluateBoard(node.state, pid), ended: true });
           continue;
         }
         const sim = fastClone(node.state);
         const res = applyAction(sim, pid, act, rng);
         if (!res.ok) continue;
         autoResolveSubStages(sim, pid, rng);
-        const sc = evaluateState(sim, pid) + (rng() - 0.5) * cfg.aiRandomness * 5;
+        const sc = evaluateBoard(sim, pid) + (rng() - 0.5) * cfg.aiRandomness * 5;
         nextBeam.push({
           state: sim,
           firstAction: node.firstAction,
@@ -786,14 +814,14 @@ export function botAction(
     }
 
     const base = makeSearchState(s, pid);
-    const valBefore = evaluateState(base, pid);
+    const valBefore = evaluateBoard(base, pid);
     const sim = fastClone(base);
     // Simulate swapping resources directly for me
     const simMe = getPlayer(sim, pid)!;
     for (const r of RESOURCES) {
       simMe.resources[r] += offer.give[r] - offer.want[r];
     }
-    const valAfter = evaluateState(sim, pid);
+    const valAfter = evaluateBoard(sim, pid);
     const delta = valAfter - valBefore;
     const threshold = w.pm.tradeEdgeRequired * 8 - (w.tradeRate - 0.5) * 4;
     const accept = delta >= threshold && rng() < Math.min(0.95, w.tradeRate + 0.25);
@@ -808,15 +836,32 @@ export function botAction(
 
   if (currentP(s).id !== pid) return null;
 
+  // Pure RL mode (when depth === 1 and persona strategy is OFF) can directly invoke the raw RL afterstate policy across all stages!
+  if (w.cfg.aiEngine === 'rl' && !w.cfg.enablePersonaStrategy && w.cfg.aiSearchDepth <= 1 && !ctx.canProposeTrade) {
+    const rlAct = rlSelectAction(s, pid, {
+      temperature: Math.min(0.25, w.cfg.aiRandomness * 0.08),
+      rng,
+    });
+    if (rlAct) return rlAct;
+  }
+
   // 3. Turn stages
   switch (s.stage) {
     case 'setupSettlement': {
+      if (w.cfg.aiEngine === 'rl') {
+        const rlAct = rlSelectAction(s, pid, { temperature: Math.min(0.15, w.cfg.aiRandomness * 0.05), rng });
+        if (rlAct) return rlAct;
+      }
       const noise = 0.25 + w.cfg.aiRandomness * 0.6;
       const v = bestBy(legalSettlementVertices(s, pid), (vid) => vertexIntrinsicScore(s, vid, pid, w) + rng() * noise);
       return v === undefined ? null : { type: 'placeSettlement', vertexId: v };
     }
     case 'setupRoad':
     case 'roadBuilding': {
+      if (w.cfg.aiEngine === 'rl') {
+        const rlAct = rlSelectAction(s, pid, { temperature: Math.min(0.15, w.cfg.aiRandomness * 0.05), rng });
+        if (rlAct) return rlAct;
+      }
       const noise = 0.2 + w.cfg.aiRandomness * 0.5;
       const e = bestBy(legalRoadEdges(s, pid), (eid) => edgeExpansionScore(s, pid, eid, w) + rng() * noise);
       return e === undefined ? null : { type: 'placeRoad', edgeId: e };
