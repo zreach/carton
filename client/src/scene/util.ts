@@ -215,6 +215,62 @@ export function glowSpriteTexture(): THREE.CanvasTexture {
   return t;
 }
 
+export function recommendBadgeTexture(rank: 1 | 2 | 3, tag: string): THREE.CanvasTexture {
+  const key = `hint-${rank}-${tag}`;
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const c = makeCanvas(320, 128);
+  const g = c.getContext('2d')!;
+
+  const accent = rank === 1 ? '#10b981' : rank === 2 ? '#38bdf8' : '#a78bfa';
+  const border = rank === 1 ? '#6ee7b7' : rank === 2 ? '#7dd3fc' : '#c4b5fd';
+
+  // Pill background
+  g.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  g.strokeStyle = border;
+  g.lineWidth = 7;
+  g.beginPath();
+  g.roundRect(10, 12, 300, 86, 43);
+  g.fill();
+  g.stroke();
+
+  // Downward pointer triangle at bottom center
+  g.fillStyle = border;
+  g.beginPath();
+  g.moveTo(146, 98);
+  g.lineTo(174, 98);
+  g.lineTo(160, 122);
+  g.closePath();
+  g.fill();
+
+  // Rank circle
+  g.fillStyle = accent;
+  g.beginPath();
+  g.arc(54, 55, 29, 0, Math.PI * 2);
+  g.fill();
+
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 30px "Segoe UI", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(`#${rank}`, 54, 56);
+
+  // Label & reason tag
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 28px "Microsoft YaHei", "Segoe UI", sans-serif';
+  g.textAlign = 'left';
+  g.fillText(rank === 1 ? '★ 首选推荐' : `备选推荐`, 96, 42);
+
+  g.fillStyle = border;
+  g.font = 'bold 24px "Microsoft YaHei", "Segoe UI", sans-serif';
+  g.fillText(tag, 96, 74);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  texCache.set(key, t);
+  return t;
+}
+
 /** Simple shared intro clock: set when the board mounts. */
 export const introClock = { start: -1 };
 export const INTRO_STAGGER = 0.11;

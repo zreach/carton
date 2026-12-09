@@ -17,7 +17,9 @@ import {
   getPlayer,
   removePlayer,
   startGame,
+  updateRoomConfig,
   type GameAction,
+  type RoomConfig,
 } from '@catan/shared';
 import { RoomManager, type Room } from './rooms.js';
 
@@ -171,6 +173,17 @@ io.on('connection', (socket) => {
       }
     }
     me.color = targetColor;
+    rooms.broadcast(c.room);
+    reply({ ok: true });
+  });
+
+  socket.on('room:updateConfig', (patch: Partial<RoomConfig>, ack) => {
+    const reply = safeAck(ack);
+    const c = ctx(socket);
+    if (!c) return reply({ ok: false, error: '未加入房间' });
+    if (c.room.state.hostId !== c.playerId) return reply({ ok: false, error: '只有房主可以调整开局参数' });
+    if (c.room.state.phase !== 'lobby') return reply({ ok: false, error: '游戏开始后无法修改开局超参数' });
+    updateRoomConfig(c.room.state, patch);
     rooms.broadcast(c.room);
     reply({ ok: true });
   });

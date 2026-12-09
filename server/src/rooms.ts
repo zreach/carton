@@ -21,6 +21,7 @@ import {
   type GameState,
 } from '@catan/shared';
 import { botAction } from './bot.js';
+import { maybeEmitBotBanter } from './personaChat.js';
 
 const BOT_NAMES = ['机器人·阿尔法', '机器人·贝塔', '机器人·伽马', '机器人·德尔塔', '机器人·艾普西隆'];
 /** A disconnected human is auto-played (托管) after this many ms. */
@@ -36,6 +37,12 @@ export interface Room {
   botTimer: NodeJS.Timeout | null;
   lastActive: number;
   botFailures: number;
+  /** playerId -> turn number on which this bot already proposed a player trade */
+  lastBotTradeTurn: Map<string, number>;
+  /** timestamp (ms) when current tradeOffer was created */
+  tradeCreatedAt: number;
+  /** playerId -> last timestamp (ms) this bot emitted banter chat */
+  banterCooldown: Map<string, number>;
 }
 
 export class RoomManager {
@@ -65,6 +72,9 @@ export class RoomManager {
       botTimer: null,
       lastActive: Date.now(),
       botFailures: 0,
+      lastBotTradeTurn: new Map(),
+      tradeCreatedAt: 0,
+      banterCooldown: new Map(),
     };
     this.rooms.set(id, room);
     return room;
@@ -136,7 +146,12 @@ export class RoomManager {
 
   act(room: Room, playerId: string, action: GameAction) {
     const res = applyAction(room.state, playerId, action);
-    if (res.ok) this.broadcast(room, res.events);
+    if (res.ok) {
+      if (action.type === 'offerTrade') room.tradeCreatedAt = Date.now();
+      // If a human robbed a bot, let the victim bot react in chat!
+      maybeEmitBotBanter(room.state, playerId, action, res.events, room.banterCooldown, () => this.broadcast(room));
+      this.broadcast(room, res.events);
+    }
     return res;
   }
 
@@ -156,7 +171,12 @@ export class RoomManager {
       for (const [pid, r] of Object.entries(s.tradeOffer.responses)) {
         if (r === 'pending' && this.isAutoPlayed(room, pid)) return pid;
       }
-      // human trade pending: let current bot wait unless it is its own offer
+      // If a bot proposed the trade and a human hasn't answered within 6.5s, let the bot cancel & continue
+      const proposer = s.tradeOffer.from;
+      if (this.isAutoPlayed(room, proposer)) {
+        if (Date.now() - room.tradeCreatedAt >= 6500) return proposer;
+        return null;
+      }
       if (!this.isAutoPlayed(room, currentP(s).id)) return null;
     }
     for (const pid of pendingActors(s)) if (this.isAutoPlayed(room, pid)) return pid;
@@ -170,17 +190,26 @@ export class RoomManager {
     const pid = this.nextBotActor(room);
     if (!pid) return;
     const s = room.state;
-    let delay = 850;
-    if (s.stage === 'main' && s.dice) delay = 1300; // let dice / production animations breathe
+    const baseDelay = s.config?.aiThinkDelayMs ?? 900;
+    let delay = baseDelay;
+    if (s.stage === 'main' && s.dice) delay = Math.max(baseDelay, 1200); // let dice / production animations breathe
     if (s.phase === 'setup' && s.setupStep === 0 && s.stage === 'setupSettlement') delay = 4200; // opening animation
-    if (s.tradeOffer) delay = 1500;
+    if (s.tradeOffer) delay = Math.max(700, Math.round(baseDelay * 1.15));
     room.botTimer = setTimeout(() => {
       room.botTimer = null;
       if (!this.rooms.has(room.id)) return;
       const actor = this.nextBotActor(room);
       if (!actor) return;
-      const action = botAction(room.state, actor);
+      const canProposeTrade =
+        room.state.stage === 'main' &&
+        !room.state.tradeOffer &&
+        room.lastBotTradeTurn.get(actor) !== room.state.turn;
+      const action = botAction(room.state, actor, Math.random, { canProposeTrade });
       if (!action) return;
+      if (action.type === 'offerTrade') {
+        room.lastBotTradeTurn.set(actor, room.state.turn);
+        room.tradeCreatedAt = Date.now();
+      }
       let res = applyAction(room.state, actor, action);
       if (!res.ok) {
         room.botFailures++;
@@ -191,6 +220,15 @@ export class RoomManager {
           res = applyAction(room.state, actor, { type: 'respondTrade', accept: false });
         }
         if (!res.ok) console.warn(`[bot] ${actor} failed: ${res.error}`, action);
+      } else {
+        maybeEmitBotBanter(
+          room.state,
+          actor,
+          action,
+          res.events,
+          room.banterCooldown,
+          () => this.broadcast(room),
+        );
       }
       this.broadcast(room, res.ok ? res.events : []);
     }, delay);

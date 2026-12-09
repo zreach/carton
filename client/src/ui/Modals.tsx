@@ -1,6 +1,8 @@
 // All game dialogs: Discard (>7 on 7), Steal target, Bank/Port & Player Trade, Year of Plenty, Monopoly, Rules, Victory screen
 import { useEffect, useMemo, useState } from 'react';
 import {
+  BANK_RESOURCE_MAX,
+  DEFAULT_ROOM_CONFIG,
   RESOURCES,
   RESOURCE_EMOJI,
   RESOURCE_LABEL,
@@ -74,6 +76,8 @@ export function GameModals() {
 
       {me && modal === 'monopoly' && (
         <MonopolyDialog
+          bank={state.bank}
+          hand={me.resources}
           onClose={() => setModal(null)}
           onConfirm={async (resource) => {
             const res = await act({ type: 'playMonopoly', resource });
@@ -102,6 +106,7 @@ function DiscardDialog({
   onConfirm: (r: ResourceMap) => void;
 }) {
   const [pick, setPick] = useState<ResourceMap>(emptyResources);
+  const limit = useStore((s) => s.state?.config?.discardLimit ?? 7);
   const selected = countResources(pick);
 
   useEffect(() => {
@@ -139,7 +144,7 @@ function DiscardDialog({
           </button>
         </div>
         <p className="mt-1 text-xs text-slate-300">
-          掷出 7 点时手牌超过 7 张需弃掉一半（已选 <span className="font-bold text-white">{selected}</span> / {need}）
+          掷出 7 点时手牌超过 {limit} 张需弃掉一半（已选 <span className="font-bold text-white">{selected}</span> / {need}）
         </p>
 
         <div className="mt-4 space-y-2">
@@ -337,7 +342,9 @@ function TradeDialog({
                     >
                       <span className="text-xl">{RESOURCE_EMOJI[r]}</span>
                       <span className="mt-1 text-xs font-bold text-white">{RESOURCE_LABEL[r]}</span>
-                      <span className="text-[10px] text-slate-400">银行 {bank[r]}</span>
+                      <span className="font-mono text-[10px] text-slate-300">
+                        市场 {bank[r]}/{BANK_RESOURCE_MAX}
+                      </span>
                     </button>
                   );
                 })}
@@ -474,6 +481,9 @@ function YearOfPlentyDialog({
             >
               <span className="text-xl">{RESOURCE_EMOJI[r]}</span>
               <span className="mt-1 text-xs font-bold">{RESOURCE_LABEL[r]}</span>
+              <span className="font-mono text-[10px] text-slate-300">
+                {bank[r]}/{BANK_RESOURCE_MAX}
+              </span>
             </button>
           ))}
         </div>
@@ -509,9 +519,13 @@ function YearOfPlentyDialog({
 }
 
 function MonopolyDialog({
+  bank,
+  hand,
   onClose,
   onConfirm,
 }: {
+  bank: ResourceMap;
+  hand: ResourceMap;
   onClose: () => void;
   onConfirm: (r: Resource) => void;
 }) {
@@ -528,20 +542,27 @@ function MonopolyDialog({
         <p className="mt-1 text-xs text-slate-300">所有其他玩家必须交出他们手中全部该类型的资源牌：</p>
 
         <div className="mt-4 grid grid-cols-5 gap-2">
-          {RESOURCES.map((r) => (
-            <button
-              key={r}
-              onClick={() => setSelected(r)}
-              className={`flex flex-col items-center rounded-2xl border p-3 transition ${
-                selected === r
-                  ? 'border-amber-400 bg-amber-400/25 ring-2 ring-amber-400/60'
-                  : 'border-white/15 bg-white/8 hover:bg-white/15'
-              }`}
-            >
-              <span className="text-2xl">{RESOURCE_EMOJI[r]}</span>
-              <span className="mt-1 text-xs font-bold">{RESOURCE_LABEL[r]}</span>
-            </button>
-          ))}
+          {RESOURCES.map((r) => {
+            const oppHolding = Math.max(0, BANK_RESOURCE_MAX - bank[r] - hand[r]);
+            return (
+              <button
+                key={r}
+                onClick={() => setSelected(r)}
+                className={`flex flex-col items-center rounded-2xl border p-2.5 transition ${
+                  selected === r
+                    ? 'border-amber-400 bg-amber-400/25 ring-2 ring-amber-400/60'
+                    : 'border-white/15 bg-white/8 hover:bg-white/15'
+                }`}
+              >
+                <span className="text-2xl">{RESOURCE_EMOJI[r]}</span>
+                <span className="mt-1 text-xs font-bold">{RESOURCE_LABEL[r]}</span>
+                <span className="mt-0.5 font-mono text-[10px] text-slate-300">
+                  市场 {bank[r]}/{BANK_RESOURCE_MAX}
+                </span>
+                <span className="text-[10px] font-bold text-emerald-300">外流 {oppHolding} 张</span>
+              </button>
+            );
+          })}
         </div>
 
         <button onClick={() => onConfirm(selected)} className="btn-primary mt-5 w-full py-2.5 text-sm">
@@ -556,6 +577,7 @@ function MonopolyDialog({
 // 5. Rules & Building Costs Quick Reference
 // ------------------------------------------------------------
 function RulesDialog({ onClose }: { onClose: () => void }) {
+  const cfg = useStore((s) => s.state?.config) ?? DEFAULT_ROOM_CONFIG;
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4" onClick={onClose}>
       <div className="glass animate-pop w-full max-w-md rounded-3xl p-6" onClick={(e) => e.stopPropagation()}>
@@ -587,9 +609,9 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
 
         <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/50 p-3 text-xs leading-relaxed text-slate-300">
           • <b className="text-white">距离规则</b>：任意两座村庄/城市之间必须至少间隔 2 条边。<br />
-          • <b className="text-white">掷出 7 点</b>：手牌 &gt;7 张的玩家弃一半；当前玩家移动强盗并偷 1 张牌。<br />
+          • <b className="text-white">掷出 7 点</b>：手牌 &gt;{cfg.discardLimit} 张的玩家弃一半；当前玩家移动强盗并偷 1 张牌。<br />
           • <b className="text-white">港口贸易</b>：银行默认 4:1，占领通用港口 3:1，专项资源港 2:1。<br />
-          • <b className="text-amber-300">胜利条件</b>：在自己的回合率先达到 <b>{VP_TO_WIN} 点胜利点</b> 即获胜！
+          • <b className="text-amber-300">胜利条件</b>：在自己的回合率先达到 <b>{cfg.vpToWin} 点胜利点</b> 即获胜！
         </div>
       </div>
     </div>
@@ -646,7 +668,7 @@ function VictoryOverlay({ onLeave }: { onLeave: () => void }) {
           {winner?.name ?? '开拓者'} 征服了卡坦岛！
         </h2>
         <p className="mt-1 text-xs text-slate-300">
-          历经 {state.turn} 个回合，率先夺得 {winner?.totalVP ?? VP_TO_WIN} 点胜利点
+          历经 {state.turn} 个回合，率先夺得 {winner?.totalVP ?? (state.config?.vpToWin ?? VP_TO_WIN)} 点胜利点
         </p>
 
         <div className="mt-5 space-y-2 text-left">

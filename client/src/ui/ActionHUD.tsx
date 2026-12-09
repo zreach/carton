@@ -3,6 +3,7 @@ import {
   COSTS,
   DEV_CARD_DESC,
   DEV_CARD_LABEL,
+  DEV_DECK_MAX,
   RESOURCES,
   RESOURCE_EMOJI,
   RESOURCE_LABEL,
@@ -12,8 +13,6 @@ import {
   legalCityVertices,
   legalRoadEdges,
   legalSettlementVertices,
-  pips,
-  TOPOLOGY,
   tradeRatios,
   type DevCardType,
   type Resource,
@@ -33,6 +32,8 @@ export function ActionHUD() {
   const playerId = useStore((s) => s.playerId);
   const buildMode = useStore((s) => s.buildMode);
   const setBuildMode = useStore((s) => s.setBuildMode);
+  const showHints = useStore((s) => s.showHints);
+  const toggleHints = useStore((s) => s.toggleHints);
   const setModal = useStore((s) => s.setModal);
   const act = useStore((s) => s.act);
 
@@ -144,55 +145,6 @@ export function ActionHUD() {
     else if (card === 'monopoly') setModal('monopoly');
   };
 
-  const quickPlace = () => {
-    if (!me || !isMyTurn || !state.board) return;
-    const vScore = (vid: number) =>
-      TOPOLOGY.vertices[vid].hexes.reduce((acc, hid) => acc + pips(state.board!.hexes[hid].number), 0);
-
-    if (state.stage === 'setupSettlement' || (state.stage === 'main' && buildMode === 'settlement')) {
-      const verts = legalSettlementVertices(state, me.id);
-      if (!verts.length) return;
-      const best = [...verts].sort((a, b) => vScore(b) - vScore(a))[0];
-      act({ type: 'placeSettlement', vertexId: best });
-      if (state.stage === 'main') setBuildMode('none');
-    } else if (
-      state.stage === 'setupRoad' ||
-      state.stage === 'roadBuilding' ||
-      (state.stage === 'main' && buildMode === 'road')
-    ) {
-      const edges = legalRoadEdges(state, me.id);
-      if (!edges.length) return;
-      const best = [...edges].sort((a, b) => {
-        const ea = TOPOLOGY.edges[a];
-        const eb = TOPOLOGY.edges[b];
-        return Math.max(vScore(eb.v[0]), vScore(eb.v[1])) - Math.max(vScore(ea.v[0]), vScore(ea.v[1]));
-      })[0];
-      act({ type: 'placeRoad', edgeId: best });
-      if (state.stage === 'main') setBuildMode('none');
-    } else if (state.stage === 'main' && buildMode === 'city') {
-      const verts = legalCityVertices(state, me.id);
-      if (!verts.length) return;
-      const best = [...verts].sort((a, b) => vScore(b) - vScore(a))[0];
-      act({ type: 'buildCity', vertexId: best });
-      setBuildMode('none');
-    } else if (state.stage === 'moveRobber') {
-      const cands = TOPOLOGY.hexes.filter((h) => h.id !== state.robberHex);
-      const best = [...cands].sort((a, b) => {
-        const score = (hid: number) => {
-          let s = pips(state.board!.hexes[hid].number);
-          for (const vid of TOPOLOGY.hexes[hid].vertices) {
-            const bl = state.buildings[vid];
-            if (bl && bl.owner !== me.id) s += 10;
-            if (bl && bl.owner === me.id) s -= 25;
-          }
-          return s;
-        };
-        return score(b.id) - score(a.id);
-      })[0];
-      if (best) act({ type: 'moveRobber', hexId: best.id });
-    }
-  };
-
   const showQuickPlace =
     isMyTurn &&
     (state.stage === 'setupSettlement' ||
@@ -212,11 +164,15 @@ export function ActionHUD() {
           <span>{bannerText}</span>
           {showQuickPlace && (
             <button
-              onClick={quickPlace}
-              className="btn-ghost px-2.5 py-1 text-xs text-emerald-300"
-              title="自动在当前收益最高的合法高亮位置落子"
+              onClick={toggleHints}
+              className={`btn px-3 py-1 text-xs ${
+                showHints
+                  ? 'border border-emerald-300 bg-emerald-500/30 text-emerald-200 shadow shadow-emerald-500/30'
+                  : 'bg-white/10 text-emerald-300 hover:bg-white/20'
+              }`}
+              title="在 3D 棋盘上高亮标出前 3 个推荐候选位，再由你自己点击棋盘确认落子"
             >
-              🎯 推荐位置
+              {showHints ? '✨ 隐藏推荐标亮' : '🎯 标亮推荐位置'}
             </button>
           )}
           {buildMode !== 'none' && (
@@ -420,7 +376,9 @@ export function ActionHUD() {
                     className="btn-ghost flex-col px-3 py-1.5"
                     title="购买发展卡：消耗 1羊毛 + 1小麦 + 1矿石"
                   >
-                    <span className="text-xs font-bold">🃏 发展卡 ({state.devDeckCount})</span>
+                    <span className="text-xs font-bold">
+                      🃏 发展卡 ({state.devDeckCount}/{DEV_DECK_MAX})
+                    </span>
                     <span className="text-[10px] opacity-80">🐑1🌾1⛰️1</span>
                   </button>
 

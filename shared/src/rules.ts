@@ -5,7 +5,9 @@
 import { generateBoard, shuffle, type RNG } from './board.js';
 import { TOPOLOGY } from './hex.js';
 import {
+  BANK_RESOURCE_MAX,
   COSTS,
+  DEFAULT_ROOM_CONFIG,
   DEV_CARD_LABEL,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -13,7 +15,6 @@ import {
   RESOURCES,
   RESOURCE_LABEL,
   TERRAIN_RESOURCE,
-  VP_TO_WIN,
   countResources,
   emptyResources,
   type DevCardType,
@@ -24,6 +25,7 @@ import {
   type ProductionItem,
   type Resource,
   type ResourceMap,
+  type RoomConfig,
   type Stage,
 } from './types.js';
 
@@ -39,6 +41,7 @@ export interface ActionResult {
 export function createGame(roomId: string): GameState {
   return {
     roomId,
+    config: { ...DEFAULT_ROOM_CONFIG },
     phase: 'lobby',
     hostId: '',
     players: [],
@@ -55,7 +58,13 @@ export function createGame(roomId: string): GameState {
     diceRollId: 0,
     devDeck: [],
     devDeckCount: 0,
-    bank: { wood: 19, brick: 19, sheep: 19, wheat: 19, ore: 19 },
+    bank: {
+      wood: BANK_RESOURCE_MAX,
+      brick: BANK_RESOURCE_MAX,
+      sheep: BANK_RESOURCE_MAX,
+      wheat: BANK_RESOURCE_MAX,
+      ore: BANK_RESOURCE_MAX,
+    },
     discardPending: {},
     stealCandidates: [],
     returnStage: null,
@@ -69,6 +78,55 @@ export function createGame(roomId: string): GameState {
     tradeSeq: 0,
     createdAt: Date.now(),
   };
+}
+
+function clampNum(v: unknown, min: number, max: number, fallback: number, int = false): number {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+  const c = Math.min(max, Math.max(min, n));
+  return int ? Math.round(c) : Math.round(c * 100) / 100;
+}
+
+export function updateRoomConfig(s: GameState, patch: Partial<RoomConfig>) {
+  if (!patch || typeof patch !== 'object') return;
+  const cur = s.config;
+  s.config = {
+    vpToWin: clampNum(patch.vpToWin, 6, 15, cur.vpToWin, true),
+    discardLimit: clampNum(patch.discardLimit, 5, 12, cur.discardLimit, true),
+    friendlyRobber: typeof patch.friendlyRobber === 'boolean' ? patch.friendlyRobber : cur.friendlyRobber,
+
+    enablePersonaStrategy:
+      typeof patch.enablePersonaStrategy === 'boolean' ? patch.enablePersonaStrategy : cur.enablePersonaStrategy,
+    enablePersonaChat: typeof patch.enablePersonaChat === 'boolean' ? patch.enablePersonaChat : cur.enablePersonaChat,
+    aiSearchDepth: clampNum(patch.aiSearchDepth, 1, 3, cur.aiSearchDepth, true),
+    aiBeamWidth: clampNum(patch.aiBeamWidth, 4, 16, cur.aiBeamWidth, true),
+    aiThinkDelayMs: clampNum(patch.aiThinkDelayMs, 300, 2500, cur.aiThinkDelayMs, true),
+    aiRandomness: clampNum(patch.aiRandomness, 0, 2, cur.aiRandomness),
+    aiTradeWillingness: clampNum(patch.aiTradeWillingness, 0, 1, cur.aiTradeWillingness),
+
+    weightProduction: clampNum(patch.weightProduction, 0.2, 3, cur.weightProduction),
+    weightDiversity: clampNum(patch.weightDiversity, 0.2, 3, cur.weightDiversity),
+    weightExpansion: clampNum(patch.weightExpansion, 0.2, 3, cur.weightExpansion),
+    weightCityDev: clampNum(patch.weightCityDev, 0.2, 3, cur.weightCityDev),
+    weightLongestArmy: clampNum(patch.weightLongestArmy, 0.2, 3, cur.weightLongestArmy),
+    weightPort: clampNum(patch.weightPort, 0.2, 3, cur.weightPort),
+    weightAggression: clampNum(patch.weightAggression, 0.2, 3, cur.weightAggression),
+    weightHoardPenalty: clampNum(patch.weightHoardPenalty, 0.2, 3, cur.weightHoardPenalty),
+  };
+}
+
+export function legalRobberHexes(s: GameState, pid: string): number[] {
+  const others = TOPOLOGY.hexes.filter((h) => h.id !== s.robberHex);
+  if (!s.config.friendlyRobber) return others.map((h) => h.id);
+  const filtered = others.filter((h) => {
+    for (const vid of h.vertices) {
+      const b = s.buildings[vid];
+      if (!b || b.owner === pid) continue;
+      const opp = getPlayer(s, b.owner);
+      if (opp && opp.publicVP <= 2) return false;
+    }
+    return true;
+  });
+  return (filtered.length ? filtered : others).map((h) => h.id);
 }
 
 export function addLog(state: GameState, text: string, kind: 'system' | 'chat' = 'system', playerId?: string) {
@@ -344,11 +402,12 @@ function checkVictory(s: GameState, events: GameEvent[]) {
   if (s.phase !== 'playing') return;
   refreshDerived(s);
   const p = currentP(s);
-  if (p.totalVP >= VP_TO_WIN) {
+  const targetVP = s.config?.vpToWin ?? 10;
+  if (p.totalVP >= targetVP) {
     s.phase = 'ended';
     s.winner = p.id;
     s.tradeOffer = null;
-    addLog(s, `🏆 ${p.name} 达到 ${p.totalVP} 分，赢得了卡坦岛！`);
+    addLog(s, `🏆 ${p.name} 达到 ${p.totalVP} 分（目标 ${targetVP} 分），赢得了卡坦岛！`);
     events.push({ type: 'victory', playerId: p.id });
   }
 }
@@ -601,16 +660,17 @@ export function applyAction(s: GameState, pid: string, a: GameAction, rng: RNG =
       addLog(s, `🎲 ${me.name} 掷出了 ${d1} + ${d2} = ${total}`);
       let production: ProductionItem[] = [];
       if (total === 7) {
+        const limit = s.config?.discardLimit ?? 7;
         s.discardPending = {};
         for (const p of s.players) {
           const c = countResources(p.resources);
-          if (c > 7) s.discardPending[p.id] = Math.floor(c / 2);
+          if (c > limit) s.discardPending[p.id] = Math.floor(c / 2);
         }
         s.returnStage = 'main';
         if (Object.keys(s.discardPending).length) {
           s.stage = 'discard';
           const names = Object.keys(s.discardPending).map((id) => getPlayer(s, id)!.name);
-          addLog(s, `强盗出没！${names.join('、')} 手牌超过 7 张，需要弃掉一半`);
+          addLog(s, `强盗出没！${names.join('、')} 手牌超过 ${limit} 张，需要弃掉一半`);
         } else {
           s.stage = 'moveRobber';
           addLog(s, `强盗出没！${me.name} 请移动强盗`);
@@ -627,6 +687,7 @@ export function applyAction(s: GameState, pid: string, a: GameAction, rng: RNG =
       const hid = a.hexId;
       if (!TOPOLOGY.hexes[hid]) return fail('无效地块');
       if (hid === s.robberHex) return fail('强盗必须移动到其他地块');
+      if (!legalRobberHexes(s, pid).includes(hid)) return fail('友好强盗已开启：不能封锁 ≤2 分的新手玩家地块');
       const from = s.robberHex;
       s.robberHex = hid;
       events.push({ type: 'robber', from, to: hid, playerId: pid });

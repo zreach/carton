@@ -106,8 +106,58 @@ export interface LogEntry {
   text: string;
 }
 
+export interface RoomConfig {
+  // Match rules
+  vpToWin: number; // 6..15, default 10
+  discardLimit: number; // 5..12, default 7
+  friendlyRobber: boolean; // protect players with <=2 public VP from robber
+
+  // AI strategy switches & search hyperparameters
+  enablePersonaStrategy: boolean; // toggle Kessoku Band 4 distinct AI playstyles
+  enablePersonaChat: boolean; // easter egg: in-character Kessoku Band chat & speech bubbles
+  aiSearchDepth: number; // 1..3 plies of forward action-combo search
+  aiBeamWidth: number; // 4..16 candidate branches per ply
+  aiThinkDelayMs: number; // 300..2500 ms delay between bot actions
+  aiRandomness: number; // 0..2 exploration noise
+  aiTradeWillingness: number; // 0..1 proactive & reactive player trade propensity
+
+  // Catanatron-style Value Function feature weights (0.2..3.0)
+  weightProduction: number;
+  weightDiversity: number;
+  weightExpansion: number;
+  weightCityDev: number;
+  weightLongestArmy: number;
+  weightPort: number;
+  weightAggression: number;
+  weightHoardPenalty: number;
+}
+
+export const DEFAULT_ROOM_CONFIG: RoomConfig = {
+  vpToWin: 10,
+  discardLimit: 7,
+  friendlyRobber: false,
+
+  enablePersonaStrategy: true,
+  enablePersonaChat: true,
+  aiSearchDepth: 2,
+  aiBeamWidth: 8,
+  aiThinkDelayMs: 900,
+  aiRandomness: 0.2,
+  aiTradeWillingness: 0.65,
+
+  weightProduction: 1.2,
+  weightDiversity: 1.1,
+  weightExpansion: 1.0,
+  weightCityDev: 1.1,
+  weightLongestArmy: 1.2,
+  weightPort: 1.0,
+  weightAggression: 1.1,
+  weightHoardPenalty: 1.0,
+};
+
 export interface GameState {
   roomId: string;
+  config: RoomConfig;
   phase: Phase;
   hostId: string;
   players: Player[];
@@ -258,6 +308,8 @@ export function getCharacterByColor(color: string, fallbackIndex = 0): Character
 export const VP_TO_WIN = 10;
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS = 2;
+export const BANK_RESOURCE_MAX = 19;
+export const DEV_DECK_MAX = 25;
 
 export const RESOURCE_LABEL: Record<Resource, string> = {
   wood: '木材',

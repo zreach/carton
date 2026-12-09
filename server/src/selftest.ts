@@ -37,6 +37,7 @@ for (let g = 0; g < GAMES; g++) {
   for (let i = 0; i < n; i++) addPlayer(s, { id: 'b' + i, name: 'Bot' + i, isBot: true });
   assert(startGame(s) === null, 'start game');
   let steps = 0;
+  const tradeTried = new Map<string, number>();
   while (s.phase !== 'ended' && steps < 20000) {
     steps++;
     let acted = false;
@@ -44,8 +45,10 @@ for (let g = 0; g < GAMES; g++) {
       ? Object.entries(s.tradeOffer.responses).filter(([, v]) => v === 'pending').map(([k]) => k)
       : pendingActors(s);
     for (const pid of actors) {
-      const a = botAction(s, pid);
+      const canProposeTrade = s.stage === 'main' && !s.tradeOffer && tradeTried.get(pid) !== s.turn;
+      const a = botAction(s, pid, Math.random, { canProposeTrade });
       if (!a) continue;
+      if (a.type === 'offerTrade') tradeTried.set(pid, s.turn);
       const r = applyAction(s, pid, a);
       if (!r.ok) {
         // fallback so a bad bot choice can't stall the test

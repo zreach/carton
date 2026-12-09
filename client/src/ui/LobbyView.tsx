@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { KESSOKU_CHARACTERS, MAX_PLAYERS, MIN_PLAYERS, getCharacterByColor } from '@catan/shared';
 import { useStore } from '../store';
 import { ChibiAvatar } from './ChibiAvatar';
+import { HostConfigPanel } from './HostConfigPanel';
 
 function extractInviteCode(): string {
   const params = new URLSearchParams(location.search);
@@ -94,8 +95,16 @@ export function LobbyView() {
           </button>
         </div>
 
+        {/* Host config console (desktop: floating on the left) */}
+        <div className="pointer-events-none absolute top-20 left-4 z-30 hidden lg:block">
+          <HostConfigPanel isHost={isHost} />
+        </div>
+
         {/* Center waiting room card */}
         <div className="pointer-events-auto mx-auto w-full max-w-2xl">
+          <div className="mb-3 flex justify-center lg:hidden">
+            <HostConfigPanel isHost={isHost} />
+          </div>
           <div className="glass animate-pop rounded-3xl p-6 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div>

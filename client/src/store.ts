@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import type { GameAction, GameEvent, GameState, ProductionItem, Resource } from '@catan/shared';
+import type {
+  GameAction,
+  GameEvent,
+  GameState,
+  ProductionItem,
+  Resource,
+  RoomConfig,
+} from '@catan/shared';
 import { DEV_CARD_LABEL, RESOURCE_LABEL } from '@catan/shared';
 import { NAME_KEY, emitAck, loadSession, saveSession, socket, type AckRes } from './net/socket';
 
@@ -32,6 +39,11 @@ export interface ProductionFx {
   start: number;
 }
 
+export interface SpeechBubble {
+  id: number;
+  text: string;
+}
+
 interface Store {
   connected: boolean;
   restoring: boolean;
@@ -40,6 +52,7 @@ interface Store {
   state: GameState | null;
   name: string;
   buildMode: BuildMode;
+  showHints: boolean;
   night: boolean;
   toasts: Toast[];
   flyers: Flyer[];
@@ -48,6 +61,7 @@ interface Store {
   recentBuilds: Record<string, number>;
   robberJump: { from: number; to: number; start: number } | null;
   bumpPlayer: Record<string, number>;
+  speechBubbles: Record<string, SpeechBubble>;
   modal: null | 'trade' | 'yearOfPlenty' | 'monopoly' | 'rules';
 
   setName: (n: string) => void;
@@ -57,10 +71,13 @@ interface Store {
   addBot: () => Promise<void>;
   kick: (pid: string) => Promise<void>;
   pickColor: (color: string) => Promise<void>;
+  updateConfig: (patch: Partial<RoomConfig>) => Promise<void>;
   startGame: () => Promise<void>;
   act: (a: GameAction) => Promise<AckRes>;
   sendChat: (t: string) => void;
   setBuildMode: (m: BuildMode) => void;
+  setShowHints: (v: boolean) => void;
+  toggleHints: () => void;
   setModal: (m: Store['modal']) => void;
   toggleNight: () => void;
   toast: (text: string, kind?: Toast['kind']) => void;
@@ -78,6 +95,7 @@ export const useStore = create<Store>((set, get) => ({
   state: null,
   name: localStorage.getItem(NAME_KEY) || '',
   buildMode: 'none',
+  showHints: false,
   night: false,
   toasts: [],
   flyers: [],
@@ -86,6 +104,7 @@ export const useStore = create<Store>((set, get) => ({
   recentBuilds: {},
   robberJump: null,
   bumpPlayer: {},
+  speechBubbles: {},
   modal: null,
 
   setName: (n) => {
@@ -108,7 +127,15 @@ export const useStore = create<Store>((set, get) => ({
   leaveRoom: async () => {
     await emitAck('room:leave');
     saveSession(null);
-    set({ roomId: null, playerId: null, state: null, buildMode: 'none', modal: null });
+    set({
+      roomId: null,
+      playerId: null,
+      state: null,
+      buildMode: 'none',
+      showHints: false,
+      speechBubbles: {},
+      modal: null,
+    });
     history.replaceState(null, '', location.pathname);
   },
 
@@ -127,6 +154,11 @@ export const useStore = create<Store>((set, get) => ({
     if (!res.ok) get().toast(res.error || '切换角色失败', 'error');
   },
 
+  updateConfig: async (patch) => {
+    const res = await emitAck('room:updateConfig', patch);
+    if (!res.ok) get().toast(res.error || '更新参数失败', 'error');
+  },
+
   startGame: async () => {
     const res = await emitAck('room:start');
     if (!res.ok) get().toast(res.error || '无法开始', 'error');
@@ -142,7 +174,9 @@ export const useStore = create<Store>((set, get) => ({
     if (t.trim()) socket.emit('chat:send', t.trim());
   },
 
-  setBuildMode: (m) => set({ buildMode: m }),
+  setBuildMode: (m) => set({ buildMode: m, showHints: false }),
+  setShowHints: (v) => set({ showHints: v }),
+  toggleHints: () => set((s) => ({ showHints: !s.showHints })),
   setModal: (m) => set({ modal: m }),
   toggleNight: () => set((s) => ({ night: !s.night })),
 
@@ -214,12 +248,38 @@ socket.on('connect', () => {
 
 socket.on('disconnect', () => useStore.setState({ connected: false }));
 
+let lastSeenLogId = 0;
+
 socket.on('state', (state: GameState) => {
   const prev = useStore.getState().state;
   const patch: Partial<Store> = { state };
   // leave build mode automatically when the turn / stage changes
   if (prev && (prev.currentPlayer !== state.currentPlayer || prev.stage !== state.stage || prev.phase !== state.phase)) {
     patch.buildMode = 'none';
+    patch.showHints = false;
+  }
+  if (!prev || prev.roomId !== state.roomId) {
+    lastSeenLogId = state.log.length ? state.log[state.log.length - 1].id : 0;
+  } else {
+    const newChats = state.log.filter((e) => e.id > lastSeenLogId && e.kind === 'chat' && e.playerId);
+    if (state.log.length) lastSeenLogId = state.log[state.log.length - 1].id;
+    if (newChats.length) {
+      const nextBubbles = { ...useStore.getState().speechBubbles };
+      for (const entry of newChats) {
+        const pid = entry.playerId!;
+        const bid = entry.id;
+        nextBubbles[pid] = { id: bid, text: entry.text };
+        setTimeout(() => {
+          useStore.setState((cur) => {
+            if (cur.speechBubbles[pid]?.id !== bid) return cur;
+            const copy = { ...cur.speechBubbles };
+            delete copy[pid];
+            return { speechBubbles: copy };
+          });
+        }, 5500);
+      }
+      patch.speechBubbles = nextBubbles;
+    }
   }
   useStore.setState(patch);
 });
