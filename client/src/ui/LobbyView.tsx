@@ -31,6 +31,8 @@ export function LobbyView() {
   const sendChat = useStore((s) => s.sendChat);
   const night = useStore((s) => s.night);
   const toggleNight = useStore((s) => s.toggleNight);
+  const audioMuted = useStore((s) => s.audioMuted);
+  const toggleAudioMuted = useStore((s) => s.toggleAudioMuted);
   const toast = useStore((s) => s.toast);
 
   const [code, setCode] = useState(() => extractInviteCode());
@@ -90,9 +92,18 @@ export function LobbyView() {
               {connected ? '服务器已连接' : '断线重连中...'}
             </span>
           </div>
-          <button onClick={toggleNight} className="glass btn-ghost rounded-2xl px-4 py-2">
-            {night ? '🌙 星夜模式' : '☀️ 白昼模式'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleAudioMuted}
+              className="glass btn-ghost rounded-2xl px-3.5 py-2"
+              title="开启或静音《新三国》回合音效与胜利配乐"
+            >
+              {audioMuted ? '🔇 静音' : '🔊 音效'}
+            </button>
+            <button onClick={toggleNight} className="glass btn-ghost rounded-2xl px-4 py-2">
+              {night ? '🌙 星夜模式' : '☀️ 白昼模式'}
+            </button>
+          </div>
         </div>
 
         {/* Host config console (desktop: floating on the left) */}
@@ -302,9 +313,18 @@ export function LobbyView() {
             {restoring ? '正在恢复对局...' : connected ? '联机大厅在线' : '正在连接服务器...'}
           </span>
         </div>
-        <button onClick={toggleNight} className="glass btn-ghost rounded-2xl px-4 py-2">
-          {night ? '🌙 星夜模式' : '☀️ 白昼模式'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggleAudioMuted}
+            className="glass btn-ghost rounded-2xl px-3.5 py-2"
+            title="开启或静音《新三国》回合音效与胜利配乐"
+          >
+            {audioMuted ? '🔇 静音' : '🔊 音效'}
+          </button>
+          <button onClick={toggleNight} className="glass btn-ghost rounded-2xl px-4 py-2">
+            {night ? '🌙 星夜模式' : '☀️ 白昼模式'}
+          </button>
+        </div>
       </div>
 
       <div className="pointer-events-auto mx-auto w-full max-w-md">

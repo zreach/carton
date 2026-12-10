@@ -8,6 +8,7 @@ import type {
   RoomConfig,
 } from '@catan/shared';
 import { DEV_CARD_LABEL, RESOURCE_LABEL } from '@catan/shared';
+import { getAudioMuted, playTurnDeng, playVictoryGuanYu, setAudioMuted, stopVictoryGuanYu } from './audio';
 import { NAME_KEY, emitAck, loadSession, saveSession, socket, type AckRes } from './net/socket';
 
 export type BuildMode = 'none' | 'road' | 'settlement' | 'city';
@@ -54,6 +55,7 @@ interface Store {
   buildMode: BuildMode;
   showHints: boolean;
   night: boolean;
+  audioMuted: boolean;
   toasts: Toast[];
   flyers: Flyer[];
   dice: DiceFx | null;
@@ -80,6 +82,7 @@ interface Store {
   toggleHints: () => void;
   setModal: (m: Store['modal']) => void;
   toggleNight: () => void;
+  toggleAudioMuted: () => void;
   toast: (text: string, kind?: Toast['kind']) => void;
   addFlyers: (f: Omit<Flyer, 'id'>[]) => void;
   removeFlyer: (id: number) => void;
@@ -97,6 +100,7 @@ export const useStore = create<Store>((set, get) => ({
   buildMode: 'none',
   showHints: false,
   night: false,
+  audioMuted: getAudioMuted(),
   toasts: [],
   flyers: [],
   dice: null,
@@ -125,6 +129,9 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   leaveRoom: async () => {
+    stopVictoryGuanYu();
+    lastTurnSoundKey = '';
+    lastVictoryRoomId = '';
     await emitAck('room:leave');
     saveSession(null);
     set({
@@ -179,6 +186,12 @@ export const useStore = create<Store>((set, get) => ({
   toggleHints: () => set((s) => ({ showHints: !s.showHints })),
   setModal: (m) => set({ modal: m }),
   toggleNight: () => set((s) => ({ night: !s.night })),
+  toggleAudioMuted: () =>
+    set((s) => {
+      const next = !s.audioMuted;
+      setAudioMuted(next);
+      return { audioMuted: next };
+    }),
 
   toast: (text, kind = 'info') => {
     const id = seq++;
@@ -249,6 +262,8 @@ socket.on('connect', () => {
 socket.on('disconnect', () => useStore.setState({ connected: false }));
 
 let lastSeenLogId = 0;
+let lastTurnSoundKey = '';
+let lastVictoryRoomId = '';
 
 socket.on('state', (state: GameState) => {
   const prev = useStore.getState().state;
@@ -281,10 +296,50 @@ socket.on('state', (state: GameState) => {
       patch.speechBubbles = nextBubbles;
     }
   }
+
+  // Audio triggers:《新三国》"噔噔噔噔噔噔" on local player's turn &《关羽之歌》for everyone on victory
+  if (state.phase === 'lobby') {
+    lastTurnSoundKey = '';
+    if (lastVictoryRoomId) {
+      lastVictoryRoomId = '';
+      stopVictoryGuanYu();
+    }
+  } else if (state.phase === 'ended') {
+    if (lastVictoryRoomId !== state.roomId) {
+      lastVictoryRoomId = state.roomId;
+      playVictoryGuanYu();
+    }
+  } else if (state.phase === 'setup' || state.phase === 'playing') {
+    if (lastVictoryRoomId) {
+      lastVictoryRoomId = '';
+      stopVictoryGuanYu();
+    }
+    const activePlayer = state.players[state.currentPlayer];
+    const n = state.players.length;
+    const turnKey =
+      state.phase === 'setup'
+        ? `setup:${state.roomId}:${activePlayer?.id ?? ''}:${
+            n > 0 && state.currentPlayer === n - 1 ? 'turnaround' : state.setupStep
+          }`
+        : `play:${state.roomId}:${state.turn}:${activePlayer?.id ?? ''}`;
+
+    if (turnKey !== lastTurnSoundKey) {
+      const isReconnectMidTurn = !prev && state.phase === 'playing' && state.stage !== 'roll';
+      lastTurnSoundKey = turnKey;
+      const myId = useStore.getState().playerId ?? loadSession()?.session.playerId ?? null;
+      if (myId && activePlayer && !activePlayer.isBot && activePlayer.id === myId && !isReconnectMidTurn) {
+        playTurnDeng();
+      }
+    }
+  }
+
   useStore.setState(patch);
 });
 
 socket.on('kicked', () => {
+  stopVictoryGuanYu();
+  lastTurnSoundKey = '';
+  lastVictoryRoomId = '';
   saveSession(null);
   useStore.setState({ roomId: null, playerId: null, state: null });
   useStore.getState().toast('你已被房主移出房间', 'error');

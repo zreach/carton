@@ -29,6 +29,8 @@ export function PlayerCardsAndChat() {
   const connected = useStore((s) => s.connected);
   const night = useStore((s) => s.night);
   const toggleNight = useStore((s) => s.toggleNight);
+  const audioMuted = useStore((s) => s.audioMuted);
+  const toggleAudioMuted = useStore((s) => s.toggleAudioMuted);
   const setModal = useStore((s) => s.setModal);
   const leaveRoom = useStore((s) => s.leaveRoom);
   const sendChat = useStore((s) => s.sendChat);
@@ -174,6 +176,14 @@ export function PlayerCardsAndChat() {
             <span className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-rose-400 animate-pulse'}`} />
             <span className="font-mono font-bold">{roomId}</span>
             <span className="text-slate-300">🔗</span>
+          </button>
+
+          <button
+            onClick={toggleAudioMuted}
+            className="glass btn-ghost rounded-2xl px-3 py-2 text-xs"
+            title="开启或静音《新三国》回合音效与胜利配乐"
+          >
+            {audioMuted ? '🔇 静音' : '🔊 音效'}
           </button>
 
           <button onClick={toggleNight} className="glass btn-ghost rounded-2xl px-3 py-2 text-xs">

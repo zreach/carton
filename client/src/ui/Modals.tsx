@@ -623,6 +623,8 @@ function RulesDialog({ onClose }: { onClose: () => void }) {
 // ------------------------------------------------------------
 function VictoryOverlay({ onLeave }: { onLeave: () => void }) {
   const state = useStore((s) => s.state);
+  const audioMuted = useStore((s) => s.audioMuted);
+  const toggleAudioMuted = useStore((s) => s.toggleAudioMuted);
   const confetti = useMemo(
     () =>
       Array.from({ length: 36 }, (_, i) => ({
@@ -670,6 +672,15 @@ function VictoryOverlay({ onLeave }: { onLeave: () => void }) {
         <p className="mt-1 text-xs text-slate-300">
           历经 {state.turn} 个回合，率先夺得 {winner?.totalVP ?? (state.config?.vpToWin ?? VP_TO_WIN)} 点胜利点
         </p>
+
+        <div className="mt-3 flex justify-center">
+          <button
+            onClick={toggleAudioMuted}
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/20"
+          >
+            <span>{audioMuted ? '🔇 已静音《关羽之歌》（点击播放）' : '🎵 正在奏响《关羽之歌》（点击静音）'}</span>
+          </button>
+        </div>
 
         <div className="mt-5 space-y-2 text-left">
           {ranked.map((p, idx) => {
